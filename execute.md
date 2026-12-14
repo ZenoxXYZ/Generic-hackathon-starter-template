@@ -51,7 +51,7 @@ separate evidence-backed gates.
 - **Integration applicability / state:** Use `N/A` only with a short rationale when no independently developed boundary exists.
 - **Verification state:**
 - **Required evidence:**
-- **Current evidence:**
+- **Current evidence:** Link the supporting record when useful. See the [starter health check example](docs/core/PROOF_MODEL.md#worked-example-starter-health-check).
 - **Branch / worktree:**
 - **Builder / Builder status:**
 - **Local status:**
