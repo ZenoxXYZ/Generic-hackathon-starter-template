@@ -33,6 +33,7 @@ separate evidence-backed gates.
 | ID | Objective | Status | Critical Proof Path | Primary owner | Dependencies | Verification / evidence | Next |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | WS-XX | TBD from approved plan | TODO | TBD | TBD | TBD | TBD | TBD |
+| W3-01 | Independent local grading pilot | Local Complete | Identified specimen -> approved HTTP cases -> reproducible report | W3 Builder | Practice contract and local Python | [Phase evidence](docs/phases/w3-independent-verification/README.md) | Independent re-review |
 
 ## Workstream Card
 

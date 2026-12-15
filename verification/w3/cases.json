@@ -1,0 +1,77 @@
+{
+  "contract": "score-band/v1",
+  "cases": [
+    {
+      "id": "C1",
+      "path": "/band?score=0",
+      "status": 200,
+      "json": {
+        "band": "low"
+      }
+    },
+    {
+      "id": "C2",
+      "path": "/band?score=49",
+      "status": 200,
+      "json": {
+        "band": "low"
+      }
+    },
+    {
+      "id": "C3",
+      "path": "/band?score=50",
+      "status": 200,
+      "json": {
+        "band": "high"
+      }
+    },
+    {
+      "id": "C4",
+      "path": "/band?score=100",
+      "status": 200,
+      "json": {
+        "band": "high"
+      }
+    },
+    {
+      "id": "C5",
+      "path": "/band?score=-1",
+      "status": 400,
+      "json": {
+        "error": "invalid_score"
+      }
+    },
+    {
+      "id": "C6",
+      "path": "/band?score=101",
+      "status": 400,
+      "json": {
+        "error": "invalid_score"
+      }
+    },
+    {
+      "id": "C7",
+      "path": "/band?score=x",
+      "status": 400,
+      "json": {
+        "error": "invalid_score"
+      }
+    },
+    {
+      "id": "C8",
+      "path": "/band",
+      "status": 400,
+      "json": {
+        "error": "invalid_score"
+      }
+    },
+    {
+      "id": "C9",
+      "path": "/band?score=050",
+      "status": 400,
+      "json": {
+        "error": "invalid_score"
+      }
+    }
+  ]
+}
