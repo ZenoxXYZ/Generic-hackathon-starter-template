@@ -23,6 +23,13 @@ plugin autoload. Use a trusted interpreter, dependencies, Git binary and
 repository. This process setup supplies no OS-level network or filesystem
 isolation.
 
+Before pytest starts, a time-limited probe checks required distribution
+metadata, imports pytest, HTTPX, FastAPI's TestClient, and SQLAlchemy, and
+checks the public callables the two registered checks rely on. Missing
+metadata, failed imports, and absent callables block execution with a
+diagnostic. This is a readiness check for a trusted environment. It does
+not authenticate installed packages or verify their complete integrity.
+
 ## Evidence and independent review
 
 Each attempt that reaches evidence allocation gets a unique directory. Treat

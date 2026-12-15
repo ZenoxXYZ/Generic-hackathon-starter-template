@@ -34,6 +34,8 @@ def target(tmp_path, monkeypatch):
         "    assert not Path('.env').exists()\n"
         "    assert 'SYNTHETIC_CREDENTIAL' not in os.environ\n"
         "    assert 'PYTEST_ADDOPTS' not in os.environ\n"
+        "    assert 'PYTHONPATH' not in os.environ\n"
+        "    assert not {'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY'} & os.environ.keys()\n"
         "    assert os.environ['DATABASE_URL'] == 'sqlite+pysqlite:///:memory:'\n"
         "    if Path('skip.txt').exists():\n"
         "        pytest.skip('deliberate skip')\n"
@@ -57,6 +59,9 @@ def test_failed_check_preserves_reconstructable_output_and_excludes_credentials(
     monkeypatch.setenv("SYNTHETIC_CREDENTIAL", marker)
     monkeypatch.setenv("DATABASE_URL", f"postgresql://{marker}@database.example.invalid/app")
     monkeypatch.setenv("PYTEST_ADDOPTS", "--w2-invalid-option")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "synthetic-modules"))
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"):
+        monkeypatch.setenv(name, f"http://{marker}@proxy.example.invalid")
     (target / ".env").write_text(marker)
     bundles = []
     for _ in range(2):
@@ -124,19 +129,62 @@ def test_missing_git_is_reported(target, tmp_path, monkeypatch):
     assert "Git is required" in report["reason"]
 
 
-def test_missing_dependencies_block_before_execution(target, tmp_path, monkeypatch):
-    environment = tmp_path / "empty-venv"
-    venv.EnvBuilder(with_pip=False).create(environment)
+@pytest.mark.parametrize(("installation", "reason"), [
+    ("no_metadata", "Required distribution metadata is missing: httpx."),
+    ("metadata_only", "Required module failed to import or initialize: httpx."),
+    ("namespace", "Required callable is unavailable: httpx.Client."),
+    ("missing_entry_point", "Required callable is unavailable: httpx.Response."),
+    ("import_error", "Required module failed to import or initialize: httpx."),
+    ("runtime_error", "Required module failed to import or initialize: httpx."),
+    ("pythonpath", "Required module failed to import or initialize: httpx."),
+])
+def test_invalid_dependency_blocks_before_execution(target, tmp_path, monkeypatch, installation, reason):
+    environment = tmp_path / "dependency-venv"
+    builder = venv.EnvBuilder(with_pip=False)
+    builder.create(environment)
     interpreter = environment / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
-    monkeypatch.setattr(harness.sys, "executable", str(interpreter))
+    site_packages = Path(subprocess.check_output(
+        [str(interpreter), "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+        text=True,
+    ).strip())
+    if installation != "no_metadata":
+        metadata = site_packages / "httpx-1.0.dist-info"
+        metadata.mkdir()
+        (metadata / "METADATA").write_text("Name: httpx\nVersion: 1.0\n", encoding="ascii")
 
+    if installation == "namespace":
+        (site_packages / "httpx").mkdir()
+    elif installation == "missing_entry_point":
+        (site_packages / "httpx.py").write_text(
+            "class Client: pass\nclass Request: pass\n", encoding="ascii",
+        )
+    elif installation in ("import_error", "runtime_error"):
+        exception = "ImportError" if installation == "import_error" else "RuntimeError"
+        (site_packages / "httpx.py").write_text(
+            f"raise {exception}('synthetic exception payload')\n", encoding="ascii",
+        )
+    elif installation == "pythonpath":
+        injected = tmp_path / "inject"
+        injected.mkdir()
+        (injected / "httpx.py").write_text(
+            "class Client: pass\nclass Request: pass\nclass Response: pass\n", encoding="ascii",
+        )
+        monkeypatch.setenv("PYTHONPATH", str(injected))
+
+    def unexpected_execution(*args):
+        pytest.fail("Pytest was launched for an invalid dependency")
+
+    monkeypatch.setattr(harness.sys, "executable", str(interpreter))
+    monkeypatch.setattr(harness, "execute", unexpected_execution)
     status, path, report = run(target, tmp_path / "evidence")
 
     assert status == "blocked"
-    assert report["reason"] == "The launcher interpreter lacks required starter dependencies."
+    assert report["reason"] == reason
     assert report["exit_code"] is None
     assert report["observation_ref"] == path.name
+    assert report["output"] is None
     assert not (path.parent / "output.txt").exists()
+    assert "synthetic exception payload" not in path.read_text(encoding="utf-8")
 
 
 def test_real_child_timeout(tmp_path, monkeypatch):

@@ -32,9 +32,11 @@ CHECKS = {
 }
 AUTHORITY = f"https://github.com/{REPOSITORY}/blob/{REVISION}/docs/starters/software-fastapi-postgres.md"
 PROBE = """
+from contextlib import redirect_stderr, redirect_stdout
+from importlib import import_module
 import importlib.metadata as metadata
-from importlib.util import find_spec
 import json
+import os
 import platform
 import sys
 
@@ -42,14 +44,40 @@ distributions = {
     dist.metadata["Name"].lower(): dist.version
     for dist in metadata.distributions() if dist.metadata["Name"]
 }
-required = {"pytest", "fastapi", "httpx", "sqlalchemy"}
-if not required <= distributions.keys() or any(find_spec(name) is None for name in required):
-    sys.exit(4)
-print(json.dumps({
-    "os": platform.platform(), "python": platform.python_version(),
-    "pytest": distributions["pytest"], "distributions": distributions,
-    "interpreter_kind": "base" if sys.prefix == sys.base_prefix else "venv",
-}))
+required = (
+    ("httpx", "httpx", ("Client", "Request", "Response")),
+    ("pytest", "pytest", ("main",)),
+    ("fastapi", "fastapi", ("FastAPI",)),
+    ("fastapi", "fastapi.testclient", ("TestClient",)),
+    ("sqlalchemy", "sqlalchemy", ("create_engine", "text")),
+    ("sqlalchemy", "sqlalchemy.orm", ("DeclarativeBase", "sessionmaker")),
+)
+
+
+def dependency_error():
+    with open(os.devnull, "w") as quiet, redirect_stdout(quiet), redirect_stderr(quiet):
+        for distribution, name, entry_points in required:
+            if not distributions.get(distribution):
+                return f"Required distribution metadata is missing: {distribution}."
+            try:
+                module = import_module(name)
+                for entry_point in entry_points:
+                    if not callable(getattr(module, entry_point, None)):
+                        return f"Required callable is unavailable: {name}.{entry_point}."
+            except Exception:
+                return f"Required module failed to import or initialize: {name}."
+    return None
+
+
+problem = dependency_error()
+if problem:
+    print(json.dumps({"dependency_error": problem}))
+else:
+    print(json.dumps({
+        "os": platform.platform(), "python": platform.python_version(),
+        "pytest": distributions["pytest"], "distributions": distributions,
+        "interpreter_kind": "base" if sys.prefix == sys.base_prefix else "venv",
+    }))
 """
 
 
@@ -166,12 +194,13 @@ def probe_environment(snapshot, environment):
             shell=False, check=True, capture_output=True, timeout=TIMEOUT,
         )
     except subprocess.CalledProcessError as exc:
-        if exc.returncode == 4:
-            raise Blocked("The launcher interpreter lacks required starter dependencies.") from exc
         raise Blocked("Python environment probe failed.") from exc
     except subprocess.TimeoutExpired as exc:
         raise Blocked("Python environment probe timed out.") from exc
-    return json.loads(result.stdout)
+    observed = json.loads(result.stdout)
+    if problem := observed.get("dependency_error"):
+        raise Blocked(problem)
+    return observed
 
 
 def execute(command, snapshot, environment, run_dir, report):
