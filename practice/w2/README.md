@@ -4,8 +4,10 @@ This experimental local runner is for an authorized Builder executing the two
 reviewed starter checks. The target must be a clean checkout of
 `ZenoxXYZ/Generic-hackathon-starter-template` at
 `3d39667a32ab2e9aa8b8fc93feacef271ccaf93c`. Use Git on the launcher PATH
-and an already provisioned, trusted virtual environment with the starter's
-declared dependencies. Use a separate, writable evidence location outside
+and an approved, already provisioned Python interpreter with the starter's
+declared dependencies. A virtual environment and a dedicated CI base
+interpreter are both supported. Reports record the interpreter kind and
+installed dependency versions. Use a separate, writable evidence location outside
 the Git worktrees.
 
 ```powershell

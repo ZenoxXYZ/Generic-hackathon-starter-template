@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import venv
 from zipfile import ZipFile
 
 import pytest
@@ -62,6 +63,8 @@ def test_failed_check_preserves_reconstructable_output_and_excludes_credentials(
         status, path, report = run(target, tmp_path / "evidence")
         assert status == "exited_nonzero"
         assert report["exit_code"] == 1
+        expected_kind = "base" if sys.prefix == sys.base_prefix else "venv"
+        assert report["environment"]["interpreter_kind"] == expected_kind
         assert report["source"]["exported_revision"] == harness.REVISION
         manifest = (path.parent / report["snapshot_manifest"]).read_bytes()
         assert report["artifact_id"] == {"type": "sha256", "value": sha256(manifest).hexdigest()}
@@ -119,6 +122,21 @@ def test_missing_git_is_reported(target, tmp_path, monkeypatch):
     assert status == "blocked"
     assert report["exit_code"] is None
     assert "Git is required" in report["reason"]
+
+
+def test_missing_dependencies_block_before_execution(target, tmp_path, monkeypatch):
+    environment = tmp_path / "empty-venv"
+    venv.EnvBuilder(with_pip=False).create(environment)
+    interpreter = environment / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    monkeypatch.setattr(harness.sys, "executable", str(interpreter))
+
+    status, path, report = run(target, tmp_path / "evidence")
+
+    assert status == "blocked"
+    assert report["reason"] == "The launcher interpreter lacks required starter dependencies."
+    assert report["exit_code"] is None
+    assert report["observation_ref"] == path.name
+    assert not (path.parent / "output.txt").exists()
 
 
 def test_real_child_timeout(tmp_path, monkeypatch):

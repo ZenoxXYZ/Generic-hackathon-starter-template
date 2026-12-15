@@ -33,21 +33,22 @@ CHECKS = {
 AUTHORITY = f"https://github.com/{REPOSITORY}/blob/{REVISION}/docs/starters/software-fastapi-postgres.md"
 PROBE = """
 import importlib.metadata as metadata
+from importlib.util import find_spec
 import json
 import platform
 import sys
 
-if sys.prefix == sys.base_prefix:
-    sys.exit(3)
 distributions = {
     dist.metadata["Name"].lower(): dist.version
     for dist in metadata.distributions() if dist.metadata["Name"]
 }
-if not {"pytest", "fastapi", "httpx", "sqlalchemy"} <= distributions.keys():
+required = {"pytest", "fastapi", "httpx", "sqlalchemy"}
+if not required <= distributions.keys() or any(find_spec(name) is None for name in required):
     sys.exit(4)
 print(json.dumps({
     "os": platform.platform(), "python": platform.python_version(),
     "pytest": distributions["pytest"], "distributions": distributions,
+    "interpreter_kind": "base" if sys.prefix == sys.base_prefix else "venv",
 }))
 """
 
@@ -165,11 +166,9 @@ def probe_environment(snapshot, environment):
             shell=False, check=True, capture_output=True, timeout=TIMEOUT,
         )
     except subprocess.CalledProcessError as exc:
-        reasons = {
-            3: "Launch the runner with an approved virtual environment.",
-            4: "The virtual environment lacks the required starter distributions.",
-        }
-        raise Blocked(reasons.get(exc.returncode, "Python environment probe failed.")) from exc
+        if exc.returncode == 4:
+            raise Blocked("The launcher interpreter lacks required starter dependencies.") from exc
+        raise Blocked("Python environment probe failed.") from exc
     except subprocess.TimeoutExpired as exc:
         raise Blocked("Python environment probe timed out.") from exc
     return json.loads(result.stdout)
